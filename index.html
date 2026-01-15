@@ -1,0 +1,659 @@
+import React, { useState, useEffect } from 'react';
+import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
+import { LayoutDashboard, PlusCircle, Database, TrendingUp, Users, DollarSign, Calendar, RefreshCw, Trash2, Camera, Star, Image as ImageIcon } from 'lucide-react';
+
+// --- Types ---
+interface DailyData {
+  id: number;
+  date: string;
+  service: string;
+  concept: string;
+  imageUrl?: string; // Mới thêm: Link hình ảnh concept
+  spend: number;
+  messages: number;
+  leads: number;
+  bookings: number;
+  revenue: number;
+}
+
+// --- Mock Data (Dữ liệu mẫu có hình ảnh) ---
+const INITIAL_DATA: DailyData[] = [
+  { 
+    id: 1, date: '2024-01-10', service: 'Thôi nôi', concept: 'Nông trại', 
+    imageUrl: 'https://images.unsplash.com/photo-1519689680058-324335c77eba?auto=format&fit=crop&q=80&w=150',
+    spend: 300000, messages: 10, leads: 4, bookings: 2, revenue: 4000000 
+  },
+  { 
+    id: 2, date: '2024-01-10', service: 'Thôi nôi', concept: 'Hàn Quốc', 
+    imageUrl: 'https://images.unsplash.com/photo-1519125323398-675f0ddb6308?auto=format&fit=crop&q=80&w=150',
+    spend: 200000, messages: 5, leads: 1, bookings: 0, revenue: 0 
+  },
+  { 
+    id: 3, date: '2024-01-11', service: 'Bầu', concept: 'Nàng Thơ', 
+    imageUrl: 'https://images.unsplash.com/photo-1552324707-353d712f5341?auto=format&fit=crop&q=80&w=150',
+    spend: 300000, messages: 8, leads: 2, bookings: 1, revenue: 2500000 
+  },
+  { 
+    id: 4, date: '2024-01-11', service: 'Gia đình', concept: 'Truyền thống', 
+    imageUrl: 'https://images.unsplash.com/photo-1609220136736-443140cffec6?auto=format&fit=crop&q=80&w=150',
+    spend: 400000, messages: 10, leads: 4, bookings: 1, revenue: 3000000 
+  },
+  { 
+    id: 5, date: '2024-01-12', service: 'Sinh Nhật bé', concept: 'Tiệc ngoài trời', 
+    imageUrl: 'https://images.unsplash.com/photo-1530103862676-de3c9a59af38?auto=format&fit=crop&q=80&w=150',
+    spend: 350000, messages: 15, leads: 7, bookings: 4, revenue: 5500000 
+  },
+  { 
+    id: 6, date: '2024-01-12', service: 'Beauty', concept: 'Nàng Thơ', 
+    imageUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=150',
+    spend: 200000, messages: 5, leads: 1, bookings: 1, revenue: 1200000 
+  },
+  { 
+    id: 7, date: '2024-01-13', service: 'Bầu', concept: 'Sexy Black', 
+    imageUrl: 'https://images.unsplash.com/photo-1531123414780-f74242c2b052?auto=format&fit=crop&q=80&w=150',
+    spend: 250000, messages: 7, leads: 3, bookings: 2, revenue: 5000000 
+  },
+];
+
+const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884d8', '#82ca9d'];
+
+// --- Components ---
+
+const StatCard = ({ title, value, subtext, icon: Icon, trend }: any) => (
+  <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100 flex items-start justify-between">
+    <div>
+      <p className="text-gray-500 text-sm font-medium">{title}</p>
+      <h3 className="text-2xl font-bold text-gray-800 mt-2">{value}</h3>
+      <p className={`text-sm mt-2 ${trend === 'up' ? 'text-green-600' : trend === 'down' ? 'text-red-500' : 'text-gray-400'}`}>
+        {subtext}
+      </p>
+    </div>
+    <div className="p-3 bg-indigo-50 rounded-lg">
+      <Icon className="w-6 h-6 text-indigo-600" />
+    </div>
+  </div>
+);
+
+const App = () => {
+  const [activeTab, setActiveTab] = useState('dashboard');
+  const [data, setData] = useState<DailyData[]>(INITIAL_DATA);
+  
+  // State for form input
+  const [formData, setFormData] = useState({
+    date: new Date().toISOString().split('T')[0],
+    service: 'Thôi nôi',
+    concept: '',
+    imageUrl: '',
+    spend: '',
+    messages: '',
+    leads: '',
+    bookings: '',
+    revenue: ''
+  });
+
+  // --- Calculations ---
+  const totalSpend = data.reduce((sum, item) => sum + item.spend, 0);
+  const totalRevenue = data.reduce((sum, item) => sum + item.revenue, 0);
+  const totalLeads = data.reduce((sum, item) => sum + item.leads, 0);
+  const totalBookings = data.reduce((sum, item) => sum + item.bookings, 0);
+  
+  const roas = totalSpend > 0 ? (totalRevenue / totalSpend).toFixed(2) : 0;
+  const cpl = totalLeads > 0 ? Math.round(totalSpend / totalLeads) : 0;
+  const conversionRate = totalLeads > 0 ? ((totalBookings / totalLeads) * 100).toFixed(1) : 0;
+  const aov = totalBookings > 0 ? Math.round(totalRevenue / totalBookings) : 0;
+
+  // Group data by Date for Chart
+  const chartData = Object.values(data.reduce((acc: any, item) => {
+    if (!acc[item.date]) {
+      acc[item.date] = { date: item.date, spend: 0, revenue: 0 };
+    }
+    acc[item.date].spend += item.spend;
+    acc[item.date].revenue += item.revenue;
+    return acc;
+  }, {})).sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime());
+
+  // Group data by Service for Pie Chart
+  const pieDataRaw = data.reduce((acc: any, item) => {
+    if (!acc[item.service]) acc[item.service] = 0;
+    acc[item.service] += item.revenue;
+    return acc;
+  }, {});
+  
+  const pieData = Object.keys(pieDataRaw).map(key => ({
+    name: key,
+    value: pieDataRaw[key]
+  }));
+
+  // Logic: Top Concepts (Include Image)
+  const conceptStats = data.reduce((acc: any, item) => {
+    const key = `${item.service} - ${item.concept}`;
+    if (!acc[key]) {
+        acc[key] = { 
+            name: key, 
+            shortName: item.concept,
+            service: item.service,
+            revenue: 0, 
+            bookings: 0,
+            imageUrl: item.imageUrl // Lấy ảnh đầu tiên tìm thấy
+        };
+    }
+    acc[key].revenue += item.revenue;
+    acc[key].bookings += item.bookings;
+    // Nếu chưa có ảnh mà item hiện tại có ảnh thì cập nhật
+    if (!acc[key].imageUrl && item.imageUrl) {
+        acc[key].imageUrl = item.imageUrl;
+    }
+    return acc;
+  }, {});
+
+  const topConcepts = Object.values(conceptStats)
+    .sort((a: any, b: any) => b.revenue - a.revenue)
+    .slice(0, 5); // Lấy top 5
+
+  // --- Handlers ---
+  const handleInputChange = (e: any) => {
+    setFormData({ ...formData, [e.target.name]: e.target.value });
+  };
+
+  const handleSubmit = (e: any) => {
+    e.preventDefault();
+    const newItem: DailyData = {
+      id: Date.now(),
+      date: formData.date,
+      service: formData.service,
+      concept: formData.concept || 'Chưa phân loại',
+      imageUrl: formData.imageUrl,
+      spend: Number(formData.spend),
+      messages: Number(formData.messages),
+      leads: Number(formData.leads),
+      bookings: Number(formData.bookings),
+      revenue: Number(formData.revenue),
+    };
+    setData([...data, newItem]);
+    alert("Đã thêm dữ liệu thành công!");
+    setFormData({
+      date: new Date().toISOString().split('T')[0],
+      service: 'Thôi nôi',
+      concept: '',
+      imageUrl: '',
+      spend: '',
+      messages: '',
+      leads: '',
+      bookings: '',
+      revenue: ''
+    });
+  };
+
+  const simulateN8nSync = () => {
+    const services = ['Thôi nôi', 'Sinh Nhật bé', 'Bầu', 'Gia đình', 'Beauty'];
+    const conceptsMap: any = {
+      'Thôi nôi': [
+          { name: 'Nông trại', img: 'https://images.unsplash.com/photo-1519689680058-324335c77eba?auto=format&fit=crop&q=80&w=150' }, 
+          { name: 'Hàn Quốc', img: 'https://images.unsplash.com/photo-1519125323398-675f0ddb6308?auto=format&fit=crop&q=80&w=150' }
+      ],
+      'Sinh Nhật bé': [
+          { name: 'Tiệc ngoài trời', img: 'https://images.unsplash.com/photo-1530103862676-de3c9a59af38?auto=format&fit=crop&q=80&w=150' }, 
+          { name: 'Studio Fun', img: 'https://images.unsplash.com/photo-1602631985686-1bb0e6a8696e?auto=format&fit=crop&q=80&w=150' }
+      ],
+      'Bầu': [
+          { name: 'Nàng Thơ', img: 'https://images.unsplash.com/photo-1552324707-353d712f5341?auto=format&fit=crop&q=80&w=150' }, 
+          { name: 'Sexy Black', img: 'https://images.unsplash.com/photo-1531123414780-f74242c2b052?auto=format&fit=crop&q=80&w=150' }
+      ],
+      'Gia đình': [
+          { name: 'Truyền thống', img: 'https://images.unsplash.com/photo-1609220136736-443140cffec6?auto=format&fit=crop&q=80&w=150' }, 
+          { name: 'Dã ngoại', img: 'https://images.unsplash.com/photo-1542038784456-1ea0e93ca64b?auto=format&fit=crop&q=80&w=150' }
+      ],
+      'Beauty': [
+          { name: 'Indoor', img: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=150' }
+      ]
+    };
+
+    const randomService = services[Math.floor(Math.random() * services.length)];
+    const availableConcepts = conceptsMap[randomService] || [{ name: 'Cơ bản', img: '' }];
+    const randomConceptObj = availableConcepts[Math.floor(Math.random() * availableConcepts.length)];
+
+    const randomSpend = Math.floor(Math.random() * 500000) + 100000;
+    const randomRev = randomSpend * (Math.floor(Math.random() * 8) + 2); 
+    
+    const newItem: DailyData = {
+      id: Date.now(),
+      date: new Date().toISOString().split('T')[0],
+      service: randomService,
+      concept: randomConceptObj.name,
+      imageUrl: randomConceptObj.img,
+      spend: randomSpend,
+      messages: Math.floor(Math.random() * 20) + 5,
+      leads: Math.floor(Math.random() * 5) + 1,
+      bookings: Math.floor(Math.random() * 3),
+      revenue: randomRev,
+    };
+    setData(prev => [...prev, newItem]);
+    alert(`⚡ N8n Webhook: Đã đồng bộ [${randomService}] - Concept ${randomConceptObj.name}!`);
+  };
+
+  const clearData = () => {
+    if(window.confirm("Bạn có chắc muốn xóa hết dữ liệu không?")) {
+      setData([]);
+    }
+  }
+
+  const formatCurrency = (value: number) => {
+    return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(value);
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-50 font-sans text-gray-800">
+      {/* Sidebar & Layout */}
+      <div className="flex h-screen overflow-hidden">
+        
+        {/* Sidebar */}
+        <aside className="w-64 bg-slate-900 text-white flex flex-col hidden md:flex">
+          <div className="p-6 border-b border-slate-800">
+            <h1 className="text-2xl font-bold bg-gradient-to-r from-blue-400 to-teal-400 bg-clip-text text-transparent">
+              SUKIDS CRM
+            </h1>
+            <p className="text-xs text-slate-400 mt-1">Hệ thống quản trị Studio</p>
+          </div>
+          
+          <nav className="flex-1 p-4 space-y-2">
+            <button 
+              onClick={() => setActiveTab('dashboard')}
+              className={`w-full flex items-center space-x-3 px-4 py-3 rounded-lg transition-colors ${activeTab === 'dashboard' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:bg-slate-800'}`}
+            >
+              <LayoutDashboard size={20} />
+              <span>Tổng quan</span>
+            </button>
+            <button 
+              onClick={() => setActiveTab('input')}
+              className={`w-full flex items-center space-x-3 px-4 py-3 rounded-lg transition-colors ${activeTab === 'input' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:bg-slate-800'}`}
+            >
+              <PlusCircle size={20} />
+              <span>Nhập liệu ngày</span>
+            </button>
+            <button 
+              onClick={() => setActiveTab('data')}
+              className={`w-full flex items-center space-x-3 px-4 py-3 rounded-lg transition-colors ${activeTab === 'data' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:bg-slate-800'}`}
+            >
+              <Database size={20} />
+              <span>Dữ liệu chi tiết</span>
+            </button>
+          </nav>
+
+          <div className="p-4 border-t border-slate-800">
+            <div className="flex items-center space-x-3">
+              <div className="w-8 h-8 rounded-full bg-indigo-500 flex items-center justify-center">S</div>
+              <div>
+                <p className="text-sm font-medium">Sukids Admin</p>
+                <p className="text-xs text-slate-400">Founder</p>
+              </div>
+            </div>
+          </div>
+        </aside>
+
+        {/* Main Content */}
+        <main className="flex-1 overflow-y-auto">
+          {/* Header Mobile */}
+          <div className="md:hidden bg-slate-900 text-white p-4">
+             <h1 className="text-xl font-bold">SUKIDS CRM</h1>
+          </div>
+
+          <div className="p-6 md:p-10 max-w-7xl mx-auto">
+            
+            {/* Top Header */}
+            <div className="flex flex-col md:flex-row md:items-center justify-between mb-8 gap-4">
+              <div>
+                <h2 className="text-2xl font-bold text-gray-800">
+                  {activeTab === 'dashboard' ? 'Dashboard Hiệu Suất' : activeTab === 'input' ? 'Nhập Liệu Thủ Công' : 'Dữ Liệu Raw'}
+                </h2>
+                <p className="text-gray-500 text-sm mt-1">Cập nhật lúc: {new Date().toLocaleString('vi-VN')}</p>
+              </div>
+              
+              <div className="flex gap-3">
+                 <button 
+                  onClick={simulateN8nSync}
+                  className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 shadow-sm transition-all"
+                >
+                  <RefreshCw size={18} />
+                  <span>Mô phỏng n8n Sync</span>
+                </button>
+                <button 
+                   onClick={clearData}
+                   className="flex items-center gap-2 px-4 py-2 bg-white border border-red-200 text-red-600 rounded-lg hover:bg-red-50 shadow-sm transition-all"
+                >
+                  <Trash2 size={18} />
+                  <span>Xóa dữ liệu</span>
+                </button>
+              </div>
+            </div>
+
+            {/* DASHBOARD VIEW */}
+            {activeTab === 'dashboard' && (
+              <div className="space-y-6">
+                {/* Stats Grid */}
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                  <StatCard 
+                    title="Tổng Doanh Thu" 
+                    value={formatCurrency(totalRevenue)} 
+                    subtext="Doanh thu thực tế (đã trừ KM)" 
+                    icon={DollarSign}
+                    trend="up"
+                  />
+                  <StatCard 
+                    title="ROAS Trung Bình" 
+                    value={`${roas}x`} 
+                    subtext="Mục tiêu: > 5.0x" 
+                    icon={Database}
+                    trend={Number(roas) > 5 ? "up" : "down"}
+                  />
+                  <StatCard 
+                    title="AOV (Trung bình đơn)" 
+                    value={formatCurrency(aov)} 
+                    subtext="Giá trị trung bình 1 khách" 
+                    icon={TrendingUp}
+                    trend={aov > 2000000 ? "up" : "down"}
+                  />
+                  <StatCard 
+                    title="Chi Phí / SĐT (CPL)" 
+                    value={formatCurrency(cpl)} 
+                    subtext={`Tỷ lệ chốt: ${conversionRate}%`} 
+                    icon={Users}
+                    trend={cpl < 150000 ? "up" : "down"}
+                  />
+                </div>
+
+                {/* TOP CONCEPTS & CHARTS */}
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                  
+                   {/* Main Chart */}
+                  <div className="lg:col-span-2 bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+                    <h3 className="text-lg font-bold text-gray-800 mb-6">Hiệu Quả Đầu Tư (Doanh Thu vs Chi Phí)</h3>
+                    <div className="h-80">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={chartData}>
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                          <XAxis dataKey="date" />
+                          <YAxis yAxisId="left" orientation="left" stroke="#8884d8" />
+                          <YAxis yAxisId="right" orientation="right" stroke="#82ca9d" />
+                          <Tooltip formatter={(value) => formatCurrency(value as number)} />
+                          <Legend />
+                          <Bar yAxisId="right" dataKey="spend" name="Chi phí Ads" fill="#ff7300" radius={[4, 4, 0, 0]} />
+                          <Bar yAxisId="left" dataKey="revenue" name="Doanh Thu" fill="#82ca9d" radius={[4, 4, 0, 0]} />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </div>
+
+                  {/* Top Concepts Card (New Feature with Image) */}
+                  <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100 flex flex-col">
+                    <h3 className="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
+                      <Star className="text-yellow-500 fill-yellow-500" size={20} />
+                      Top Concept Ăn Khách
+                    </h3>
+                    <div className="flex-1 overflow-y-auto pr-2">
+                       {topConcepts.length > 0 ? (
+                         <div className="space-y-4">
+                           {topConcepts.map((item: any, index: number) => (
+                             <div key={index} className="flex items-center gap-3 p-3 bg-gray-50 rounded-lg border border-gray-100 transition-all hover:shadow-md">
+                               {/* Rank Badge */}
+                               <div className={`w-6 h-6 flex-shrink-0 flex items-center justify-center rounded-full text-xs font-bold ${index === 0 ? 'bg-yellow-100 text-yellow-700' : 'bg-gray-200 text-gray-600'}`}>
+                                  {index + 1}
+                               </div>
+
+                               {/* Concept Image */}
+                               <div className="w-12 h-12 rounded-lg overflow-hidden bg-gray-200 flex-shrink-0 border border-gray-200">
+                                  {item.imageUrl ? (
+                                    <img src={item.imageUrl} alt={item.shortName} className="w-full h-full object-cover" />
+                                  ) : (
+                                    <Camera size={20} className="text-gray-400 m-auto mt-3" />
+                                  )}
+                               </div>
+
+                               <div className="flex-1 min-w-0">
+                                 <p className="font-semibold text-gray-800 text-sm truncate">{item.shortName}</p>
+                                 <p className="text-xs text-gray-500 truncate">{item.service} • {item.bookings} đơn</p>
+                               </div>
+                               <p className="font-bold text-indigo-600 text-sm">{formatCurrency(item.revenue)}</p>
+                             </div>
+                           ))}
+                         </div>
+                       ) : (
+                         <p className="text-gray-400 text-sm text-center mt-10">Chưa có dữ liệu concept</p>
+                       )}
+                    </div>
+                    
+                    <div className="mt-6 pt-6 border-t border-gray-100">
+                       <h4 className="text-sm font-semibold text-gray-700 mb-3">Tỷ Trọng Doanh Thu (Dịch Vụ)</h4>
+                       <div className="h-40">
+                          <ResponsiveContainer width="100%" height="100%">
+                            <PieChart>
+                              <Pie
+                                data={pieData}
+                                cx="50%"
+                                cy="50%"
+                                innerRadius={40}
+                                outerRadius={60}
+                                fill="#8884d8"
+                                paddingAngle={5}
+                                dataKey="value"
+                              >
+                                {pieData.map((entry, index) => (
+                                  <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                                ))}
+                              </Pie>
+                              <Tooltip formatter={(value) => formatCurrency(value as number)} />
+                            </PieChart>
+                          </ResponsiveContainer>
+                       </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* INPUT FORM VIEW */}
+            {activeTab === 'input' && (
+              <div className="max-w-2xl mx-auto bg-white p-8 rounded-xl shadow-sm border border-gray-100">
+                <h3 className="text-xl font-bold mb-6 flex items-center gap-2">
+                  <PlusCircle className="text-indigo-600" />
+                  Nhập Số Liệu Ngày
+                </h3>
+                <form onSubmit={handleSubmit} className="space-y-6">
+                  
+                  <div className="grid grid-cols-2 gap-6">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-2">Ngày chạy</label>
+                      <input 
+                        type="date" 
+                        name="date"
+                        value={formData.date}
+                        onChange={handleInputChange}
+                        className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none"
+                        required 
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-2">Loại dịch vụ</label>
+                      <select 
+                        name="service"
+                        value={formData.service}
+                        onChange={handleInputChange}
+                        className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none"
+                      >
+                        <option>Thôi nôi</option>
+                        <option>Sinh Nhật bé</option>
+                        <option>Bầu</option>
+                        <option>Gia đình</option>
+                        <option>Beauty</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* CONCEPT FIELD */}
+                  <div className="grid grid-cols-2 gap-6">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center gap-1">
+                        <Camera size={16} />
+                        Tên Concept
+                      </label>
+                      <input 
+                          type="text" 
+                          name="concept"
+                          placeholder="VD: Nông trại, Hàn Quốc..."
+                          value={formData.concept}
+                          onChange={handleInputChange}
+                          className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none"
+                          required 
+                        />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center gap-1">
+                        <ImageIcon size={16} />
+                        Link Ảnh (URL)
+                      </label>
+                      <input 
+                          type="text" 
+                          name="imageUrl"
+                          placeholder="https://..."
+                          value={formData.imageUrl}
+                          onChange={handleInputChange}
+                          className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none text-blue-600"
+                        />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-6">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-2">Chi phí Ads (VND)</label>
+                      <input 
+                        type="number" 
+                        name="spend"
+                        placeholder="VD: 500000"
+                        value={formData.spend}
+                        onChange={handleInputChange}
+                        className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none"
+                        required 
+                      />
+                    </div>
+                    <div>
+                       <label className="block text-sm font-medium text-gray-700 mb-2">Số tin nhắn mới</label>
+                      <input 
+                        type="number" 
+                        name="messages"
+                        placeholder="VD: 15"
+                        value={formData.messages}
+                        onChange={handleInputChange}
+                        className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-6">
+                    <div>
+                       <label className="block text-sm font-medium text-gray-700 mb-2">Số SĐT (Leads)</label>
+                      <input 
+                        type="number" 
+                        name="leads"
+                        placeholder="VD: 5"
+                        value={formData.leads}
+                        onChange={handleInputChange}
+                        className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none"
+                      />
+                    </div>
+                    <div>
+                       <label className="block text-sm font-medium text-gray-700 mb-2">Số đơn chốt (Bookings)</label>
+                      <input 
+                        type="number" 
+                        name="bookings"
+                        placeholder="VD: 2"
+                        value={formData.bookings}
+                        onChange={handleInputChange}
+                        className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                     <label className="block text-sm font-medium text-gray-700 mb-2">Doanh thu thực tế (VND)</label>
+                      <input 
+                        type="number" 
+                        name="revenue"
+                        placeholder="VD: 3000000"
+                        value={formData.revenue}
+                        onChange={handleInputChange}
+                        className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none font-bold text-green-600"
+                        required
+                      />
+                  </div>
+
+                  <button type="submit" className="w-full py-3 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-700 transition-all shadow-lg">
+                    Cập Nhật Dữ Liệu
+                  </button>
+                </form>
+              </div>
+            )}
+
+            {/* DATA TABLE VIEW */}
+            {activeTab === 'data' && (
+              <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm text-left">
+                    <thead className="bg-gray-50 text-gray-600 font-medium border-b">
+                      <tr>
+                        <th className="px-6 py-4">Ngày</th>
+                        <th className="px-6 py-4">Dịch vụ</th>
+                        <th className="px-6 py-4">Concept</th>
+                        <th className="px-6 py-4">Chi phí Ads</th>
+                        <th className="px-6 py-4">Tin nhắn</th>
+                        <th className="px-6 py-4">SĐT (Leads)</th>
+                         <th className="px-6 py-4">Chốt đơn</th>
+                        <th className="px-6 py-4">Doanh thu</th>
+                        <th className="px-6 py-4">ROAS</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {data.slice().reverse().map((item) => (
+                        <tr key={item.id} className="hover:bg-gray-50">
+                          <td className="px-6 py-4 text-gray-900">{item.date}</td>
+                          <td className="px-6 py-4">
+                            <span className={`px-2 py-1 rounded-full text-xs font-medium 
+                              ${item.service === 'Thôi nôi' ? 'bg-blue-100 text-blue-700' : 
+                                item.service === 'Sinh Nhật bé' ? 'bg-green-100 text-green-700' :
+                                item.service === 'Bầu' ? 'bg-pink-100 text-pink-700' :
+                                item.service === 'Beauty' ? 'bg-purple-100 text-purple-700' : 'bg-yellow-100 text-yellow-700'}`}>
+                              {item.service}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 font-medium text-gray-700">
+                             <div className="flex items-center gap-2">
+                               {item.imageUrl && (
+                                 <img src={item.imageUrl} alt="" className="w-8 h-8 rounded object-cover border" />
+                               )}
+                               {item.concept}
+                             </div>
+                          </td>
+                          <td className="px-6 py-4 text-red-600">{formatCurrency(item.spend)}</td>
+                          <td className="px-6 py-4">{item.messages}</td>
+                          <td className="px-6 py-4 font-bold">{item.leads}</td>
+                          <td className="px-6 py-4">{item.bookings}</td>
+                          <td className="px-6 py-4 text-green-600 font-bold">{formatCurrency(item.revenue)}</td>
+                          <td className="px-6 py-4">
+                            <span className={`font-bold ${(item.revenue/item.spend) > 5 ? 'text-green-600' : 'text-orange-500'}`}>
+                              {(item.revenue/item.spend).toFixed(1)}x
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+};
+
+export default App;
